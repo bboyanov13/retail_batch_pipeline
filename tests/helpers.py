@@ -1,4 +1,9 @@
 import csv
+import sys
+import subprocess
+from conftest import ROOT
+from connector import get_db
+from sqlalchemy import text
 
 COLUMNS = ['order_id', 'line_id', 'customer_id', 'product_id', 'store_id',
            'ordered_at', 'discount_amount', 'status', 'unit_price', 'quantity']
@@ -16,4 +21,23 @@ def write_csv(path, rows):
         writer = csv.DictWriter(f, fieldnames=COLUMNS)
         writer.writeheader()
         writer.writerows(rows)
+
+def run_ingest(source_folder, date):
+    result = subprocess.run([sys.executable, 'ingest.py', '-f', source_folder, '-d', date], 
+                            cwd=ROOT, capture_output=True, text=True)
+    return result
+
+def run_backfiller(source_folder, st_date, ed_date):
+    result = subprocess.run([sys.executable, 'backfiller.py', '-f', source_folder, '-sd', st_date, '-ed', ed_date],
+                            cwd=ROOT, capture_output=True, text=True)
+    return result
+
+def count(table):
+    with get_db() as conn:
+        return conn.execute(text(f'SELECT COUNT(*) FROM {table}')).scalar_one()
+
+def audit_statuses():
+    with get_db() as conn:
+        return conn.execute(text('SELECT status FROM run_audit ORDER BY run_id')).scalars().all()
+
 

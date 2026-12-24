@@ -1,62 +1,7 @@
-from pathlib import Path
 from sqlalchemy import text
 from connector import get_db
-from helpers import create_row, write_csv, COLUMNS
-import subprocess
-import sys
-import pytest
+from helpers import create_row, write_csv, run_ingest, run_backfiller, count, audit_statuses
 import csv
-
-ROOT = Path(__file__).parent.parent
-STORES = [{'store_id': '40', 'store_name': 'Test store 40'}, 
-          {'store_id': '50', 'store_name': 'Test store 50'}, 
-          {'store_id': '60', 'store_name': 'Test store 60'},
-          {'store_id': '70', 'store_name': 'Test store 70'},
-          {'store_id': '80', 'store_name': 'Test store 80'}
-]  
-
-@pytest.fixture(scope='session', autouse=True)
-def schema():
-    subprocess.run([sys.executable, 'migration.py'], cwd=ROOT, check=True)
-
-
-@pytest.fixture(autouse=True)
-def clean_db():
-    with get_db() as conn:
-        conn.execute(text('TRUNCATE dim_customer, dim_date, dim_product, dim_store, fact_table, '
-                          'quarantine_table, run_audit, staging_table RESTART IDENTITY CASCADE'))
-        conn.execute(text('INSERT INTO dim_store (store_id, store_name) '
-                          'VALUES (:store_id, :store_name)'), STORES)
-        conn.commit()
-
-@pytest.fixture
-def incoming(tmp_path, monkeypatch):
-    folder = tmp_path / 'incoming'
-    raw = tmp_path / 'raw'
-    folder.mkdir()
-    raw.mkdir()
-    monkeypatch.setenv('RAW_FOLDER', str(raw))
-    return folder
-
-def run_ingest(source_file, date):
-    result = subprocess.run([sys.executable, 'ingest.py', '-f', source_file, '-d', date], 
-                            cwd=ROOT, capture_output=True, text=True)
-    return result
-
-def run_backfiller(source_folder, st_date, ed_date):
-    result = subprocess.run([sys.executable, 'backfiller.py', '-f', source_folder, '-sd', st_date, '-ed', ed_date],
-                            cwd=ROOT, capture_output=True, text=True)
-    return result
-
-def count(table):
-    with get_db() as conn:
-        return conn.execute(text(f'SELECT COUNT(*) FROM {table}')).scalar_one()
-
-def audit_statuses():
-    with get_db() as conn:
-        return conn.execute(text('SELECT status FROM run_audit ORDER BY run_id')).scalars().all()
-
-
 
 def test_clean_file(incoming):
     write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
@@ -131,6 +76,8 @@ def test_just_at_rejection_threshold(incoming):
     assert count('staging_table') == 2
     assert count('quarantine_table') == 2
     assert count('fact_table') == 2
+
+    assert audit_statuses() == ['success']
 
 def test_late_arriving_files(incoming):
     write_csv(incoming / 'sales_data_for_2025-01-02.csv', 
