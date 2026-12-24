@@ -39,7 +39,13 @@ def incoming(tmp_path, monkeypatch):
     return folder
 
 def run_ingest(source_file, date):
-    result = subprocess.run([sys.executable, 'ingest.py', '-f', source_file, '-d', date], cwd=ROOT, capture_output=True, text=True)
+    result = subprocess.run([sys.executable, 'ingest.py', '-f', source_file, '-d', date], 
+                            cwd=ROOT, capture_output=True, text=True)
+    return result
+
+def run_backfiller(source_folder, st_date, ed_date):
+    result = subprocess.run([sys.executable, 'backfiller.py', '-f', source_folder, '-sd', st_date, '-ed', ed_date],
+                            cwd=ROOT, capture_output=True, text=True)
     return result
 
 def count(table):
@@ -53,7 +59,10 @@ def audit_statuses():
 
 
 def test_clean_file(incoming):
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(store_id=40), create_row(store_id=50, line_id=2), create_row(store_id=60, line_id=3), create_row(store_id=70, line_id=4), create_row(store_id=80, line_id=5)])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(store_id=40), create_row(store_id=50, line_id=2), create_row(store_id=60, line_id=3),
+               create_row(store_id=70, line_id=4), create_row(store_id=80, line_id=5)
+               ])
 
     result = run_ingest(incoming, '2025-01-01')
     assert result.returncode == 0, result.stderr
@@ -77,11 +86,13 @@ def test_duplicate_file(incoming):
     assert audit_statuses() == ['success', 'skipped']
 
 def test_corrected_file(incoming):
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(), create_row(line_id='2'), create_row(line_id='3')])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(), create_row(line_id='2'), create_row(line_id='3')])
     first_result = run_ingest(incoming, '2025-01-01')
     assert first_result.returncode == 0, first_result.stderr
 
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(), create_row(line_id='2', quantity='15'), create_row(line_id='3')])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(), create_row(line_id='2', quantity='15'), create_row(line_id='3')])
     result = run_ingest(incoming, '2025-01-01')
     assert result.returncode == 0, result.stderr
     assert count('staging_table') == 3
@@ -96,7 +107,8 @@ def test_corrected_file(incoming):
     assert audit_statuses() == ['success', 'success']
 
 def test_over_rejection_threshold(incoming):
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(), create_row(line_id=2, quantity='9999'), create_row(line_id=3, discount_amount='1')])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(), create_row(line_id=2, quantity='9999'), create_row(line_id=3, discount_amount='1')])
     result = run_ingest(incoming, '2025-01-01')
     assert result.returncode == 27, result.stderr
     assert count('staging_table') == 0
@@ -109,7 +121,11 @@ def test_over_rejection_threshold(incoming):
     assert audit_statuses() == ['failed']
 
 def test_just_at_rejection_threshold(incoming):
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(), create_row(line_id='2'), create_row(line_id='3', quantity='9999'), create_row(line_id='4', discount_amount='1')])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(), create_row(line_id='2'), 
+               create_row(line_id='3', quantity='9999'), 
+               create_row(line_id='4', discount_amount='1')
+               ])
     result = run_ingest(incoming, '2025-01-01')
     assert result.returncode == 0, result.stderr
     assert count('staging_table') == 2
@@ -117,11 +133,17 @@ def test_just_at_rejection_threshold(incoming):
     assert count('fact_table') == 2
 
 def test_late_arriving_files(incoming):
-    write_csv(incoming / 'sales_data_for_2025-01-02.csv', [create_row(ordered_at= '2025-01-02 12:00:00'), create_row(ordered_at= '2025-01-02 13:00:00', line_id='2'), create_row(ordered_at= '2025-01-02 14:00:00', line_id='3')])
+    write_csv(incoming / 'sales_data_for_2025-01-02.csv', 
+              [create_row(ordered_at= '2025-01-02 12:00:00'), 
+               create_row(ordered_at= '2025-01-02 13:00:00', line_id='2'), 
+               create_row(ordered_at= '2025-01-02 14:00:00', line_id='3')
+               ])
     first_result = run_ingest(incoming, '2025-01-02')
     assert first_result.returncode == 0, first_result.stderr
 
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(order_id='ORD1001'), create_row(order_id='ORD1001', line_id='2'), create_row(order_id='ORD1001', line_id='3')])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(order_id='ORD1001'), create_row(order_id='ORD1001', line_id='2'), 
+               create_row(order_id='ORD1001', line_id='3')])
     second_result = run_ingest(incoming, '2025-01-01')
     assert second_result.returncode == 0, second_result.stderr
 
@@ -133,7 +155,11 @@ def test_late_arriving_files(incoming):
     assert audit_statuses() == ['success', 'success']
 
 def test_conflicting_dupes(incoming):
-    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(), create_row(quantity='10'), create_row(line_id='2'), create_row(line_id='3'), create_row(order_id='ORD1001', line_id='1')])
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
+              [create_row(), create_row(quantity='10'), 
+               create_row(line_id='2'), create_row(line_id='3'), 
+               create_row(order_id='ORD1001', line_id='1')
+               ])
     result = run_ingest(incoming, '2025-01-01')
     assert result.returncode == 0, result.stderr
     assert count('staging_table') == 3
@@ -193,3 +219,18 @@ def test_unknown_store(incoming):
     assert count('fact_table') == 1
 
     assert audit_statuses() == ['success']
+
+def test_backfiller(incoming):
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row(line_id='2'), create_row(order_id='ORD1002', line_id='3')])
+    write_csv(incoming / 'sales_data_for_2025-01-02.csv', [create_row(line_id='3'), create_row(order_id='ORD1002', line_id='1')])
+    write_csv(incoming / 'sales_data_for_2025-01-04.csv', [create_row(line_id='1', quantity='99999'), create_row(order_id='ORD1002', line_id='2'), create_row(order_id='ORD1003')])
+
+    results = run_backfiller(incoming, '2025-01-01', '2025-01-04')
+    assert results.returncode == 0, results.stderr
+    assert '2025-01-03' in results.stderr
+    assert count('staging_table') == 6
+    assert count('quarantine_table') == 1
+    assert count('fact_table') == 6
+
+    assert audit_statuses() == ['success', 'success', 'success']
+
