@@ -1,3 +1,4 @@
+## Rules
 1. TIMESTAMPS are interpreted as UTC, and additions such as '+02:00' are regarded as wrong
 2. Corrections are replacing old rows
 3. Customer names are not stored
@@ -15,7 +16,7 @@
 
 
 
-Run in this order:
+## Run order
 1. migration.py
 2. seed.py
 3. ingest.py (here we run warehouse) + -f + -d
@@ -23,25 +24,55 @@ Run in this order:
         eg. uv run ingest.py -f source_files -d 2025-01-01
 
 
-Error codes:
-Backfiller code 10+:
-11 - Folder not Found
-12 - Folder found, but no files whatsoever
-13 - Failure encountered, while backfilling. Check the failed dates in log
-14 - Starting date should be less or equal to ending date
+## Exit codes
 
-Ingest code 20+:
-0 - Ingestion complete!
-20 - File has been ingested, and nothing was changed!
-21 - File exists but we don't have permission to edit!
-22 - File does not exists, yet we don't have permission to edit!
-23 - File not found!
-24 - SameFile?
-25 - Bad schema!
-26 - Exception during the loading of:
-    - Staging_set!
-    - Quarantined_set!
-    - Dimensions(dim_store / product / customer / date)!
-    - Fact table!
-27 - Rejection rate > 50%!
-29 - Ingestion Failed! Please check logs!
+### Backfiller (`backfiller.py`)
+
+| Code | Meaning |
+|------|---------|
+| 0 | All days processed |
+| 11 | Folder not found |
+| 12 | Folder found, but no files in the date range |
+| 13 | At least one day failed while backfilling. Check the failed dates in the log |
+| 14 | Starting date must be earlier than or equal to the ending date |
+
+A day with no file only logs a warning and does not change the exit code.
+
+### Ingest (`ingest.py`)
+
+| Code | Meaning |
+|------|---------|
+| 0 | Ingestion complete |
+| 20 | File already ingested, nothing changed (counts as success) |
+| 21 | File exists, but we don't have permission to edit it |
+| 22 | File does not exist, and we don't have permission to edit it |
+| 23 | File not found |
+| 24 | Same file: the raw folder and the input folder are the same |
+| 25 | Bad schema |
+| 26 | Database load failed. The whole transaction was rolled back (staging, quarantine, dimensions and fact), so nothing is partially committed |
+| 27 | Rejection rate above 50% (quarantined rows only, duplicates don't count) |
+| 29 | Unexpected failure. Check the logs |
+
+```mermaid
+flowchart LR
+    CRON[cron daily] --> ING[ingest.py]
+    BF[backfiller.py date range] -->|one run per day| ING
+    SRC[Source CSV] --> ING
+    ING -->|checksum + copy| RAW[(Raw folder)]
+    ING --> VAL[validate.py]
+    ING <-->|checksum check, status, counts| AUD[(run_audit)]
+
+    subgraph TX [One transaction: all or nothing]
+        STG[(staging_table)]
+        Q[(quarantine_table)]
+        DIM["load_dimensions<br/>warehouse.py"]
+        FACT["load_fact<br/>warehouse.py"]
+        WH[(dim tables + fact_table)]
+        STG --> DIM --> FACT --> WH
+    end
+
+    VAL -->|valid rows| STG
+    VAL -->|invalid rows + reason| Q
+    WH --> VIEWS[SQL views]
+    VIEWS --> DASH["dashboard.py<br/>Streamlit"]
+```
