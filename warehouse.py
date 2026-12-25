@@ -33,7 +33,6 @@ def load_dimensions(conn):
     ''')
     conn.execute(query)
 
-    conn.commit()
 
 def load_fact(run_id, conn):
     query = text('''
@@ -56,4 +55,3 @@ def load_fact(run_id, conn):
     ''')
 
     conn.execute(query, {'run_id':run_id})
-    conn.commit()

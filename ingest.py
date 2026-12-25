@@ -1,11 +1,11 @@
 import pathlib, hashlib, argparse, shutil, os, stat, sys
-from datetime import datetime
 import connector
+import logging
+from datetime import datetime
 from sqlalchemy import text
 from validate import file_opener
 from decimal import Decimal
 from zoneinfo import ZoneInfo
-import logging
 from warehouse import load_dimensions, load_fact
 
 #globals
@@ -151,13 +151,14 @@ if __name__ == '__main__':
             else:
                 staging_set, quarantine_set, equal_dupes = file
                 accepted_rows = len(staging_set)
-                rejected_rows = len(quarantine_set) 
+                quarantined_rows = len(quarantine_set) 
                 duplicate_counts = equal_dupes
-                total_rows = accepted_rows + rejected_rows + duplicate_counts
+                rejected_rows = quarantined_rows + duplicate_counts
+                total_rows = accepted_rows + rejected_rows 
                 #if the percentage of failed/quarantined rows > 50% of the overall rows the file had
                 #the file fails altogether
-                if rejected_rows * 100 > total_rows * 50:
-                    error_message = f'rejection_rate > 50%: ({rejected_rows} of {total_rows} rows)'
+                if quarantined_rows * 100 > total_rows * 50:
+                    error_message = f'rejection_rate > 50%: ({quarantined_rows} of {total_rows} rows)'
                     logger.error(error_message)
                     code = 27
                 if not code:
@@ -224,7 +225,7 @@ if __name__ == '__main__':
                                 params = {
                                     'run_id': run_id,
                                     'accepted':accepted_rows,
-                                    'rejected':rejected_rows + duplicate_counts,
+                                    'rejected':rejected_rows,
                                     'dupes':duplicate_counts
                                 }
                                 conn.execute(query, params)

@@ -10,6 +10,9 @@
 10. Rows left out after an correction(first file 100 rows, second 98) are not deleted
 11. run_id in the fact table refers to the last run_id that actually changed that row
 12. Valid discount rates are: [0, 0.05. 0.1, 0.2]
+13. A missing date in the range given to the backfiller, is only raised as a warning, and does not change the exit code
+14. Duplicates are accounted as rejections, but are not considered when checking for the rejection rate tolerance threshold 
+
 
 
 Run in this order:
@@ -25,7 +28,7 @@ Backfiller code 10+:
 11 - Folder not Found
 12 - Folder found, but no files whatsoever
 13 - Failure encountered, while backfilling. Check the failed dates in log
-
+14 - Starting date should be less or equal to ending date
 
 Ingest code 20+:
 0 - Ingestion complete!

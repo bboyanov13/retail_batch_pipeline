@@ -239,3 +239,39 @@ def test_metrics(incoming):
     assert count('fact_table') == 5
 
     assert audit_statuses() == ['success', 'skipped']
+
+def test_average_value_with_empty_db():
+    view = view_rows('average_order_value')
+    assert view == [(None,)]
+
+
+def test_header_only(incoming):
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', [])
+    result = run_ingest(incoming, '2025-01-01')
+    assert result.returncode == 0, result.stderr
+
+    view = view_rows('average_order_value')
+    assert view == [(None,)]
+    assert count('staging_table') == 0
+
+    assert audit_statuses() == ['success']
+
+#order -> staging -> quarantine -> dims -> fact table -> 
+
+def test_rollback_during_ingestion(incoming):
+    try:
+        with get_db() as conn:
+            conn.execute(text('ALTER TABLE fact_table ADD CONSTRAINT boom CHECK (quantity <> 7)'))
+            conn.commit()
+        write_csv(incoming / 'sales_data_for_2025-01-01.csv', [create_row()])
+        result = run_ingest(incoming, '2025-01-01')
+        assert result.returncode == 26, result.stderr
+        assert count('staging_table') == 0
+        assert count('dim_customer') == 0
+        assert count('dim_product') == 0
+
+        assert audit_statuses() == ['failed']
+    finally:
+        with get_db() as conn:
+            conn.execute(text('ALTER TABLE fact_table DROP CONSTRAINT boom'))
+            conn.commit()
