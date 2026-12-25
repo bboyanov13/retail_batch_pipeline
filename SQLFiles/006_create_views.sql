@@ -13,7 +13,7 @@ CREATE OR REPLACE VIEW distinct_completed_orders AS (
 );
 
 CREATE OR REPLACE VIEW average_order_value AS (
-    SELECT SUM(revenue) / COUNT(DISTINCT order_id) AS average_order_value
+    SELECT ROUND(SUM(revenue) / NULLIF(COUNT(DISTINCT order_id), 0), 2) AS average_order_value
     FROM fact_table
     WHERE status = 'completed'
 );

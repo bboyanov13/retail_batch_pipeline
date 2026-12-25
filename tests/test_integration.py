@@ -1,7 +1,9 @@
+import csv
+from decimal import Decimal
+from datetime import date
 from sqlalchemy import text
 from connector import get_db
-from helpers import create_row, write_csv, run_ingest, run_backfiller, count, audit_statuses
-import csv
+from helpers import create_row, write_csv, run_ingest, run_backfiller, count, audit_statuses, view_rows, snapshot
 
 def test_clean_file(incoming):
     write_csv(incoming / 'sales_data_for_2025-01-01.csv', 
@@ -181,3 +183,59 @@ def test_backfiller(incoming):
 
     assert audit_statuses() == ['success', 'success', 'success']
 
+def test_metrics(incoming):
+    view_names=['daily_completed_order_revenue',
+                       'average_order_value',
+                       'distinct_completed_orders',
+                       'returns_per_day',
+                       'revenue_per_store',
+                       'top_products_by_sales',
+    ]
+    rows = [
+        create_row(),
+        create_row(line_id='2', product_id='35', quantity='2', discount_amount='0', status='returned', unit_price='20.22'),
+        create_row(order_id='ORD1001', customer_id='20', product_id='23', store_id='10', quantity='2', discount_amount='0.1', unit_price='10.99'),
+        create_row(order_id='ORD1002', customer_id='5', product_id='1', store_id='9', quantity='5', unit_price='99.99', discount_amount='0.1'),
+        create_row(order_id='ORD1005', customer_id='99', product_id='9', store_id='30', quantity='15', unit_price='5.49', discount_amount='0.1')
+    ]
+    write_csv(incoming / 'sales_data_for_2025-01-01.csv', rows)
+    result = run_ingest(incoming, '2025-01-01')
+    assert result.returncode == 0, result.stderr
+    before = snapshot(view_names)
+
+    view = view_rows('daily_completed_order_revenue')
+    assert view == [(date(year=2025,month=1,day=1), 4, Decimal('1256.08'))]
+
+    view = view_rows('average_order_value')
+    assert view == [(Decimal('314.02'),)]
+
+    view = view_rows('distinct_completed_orders')
+    assert view == [(4,)]
+
+    view = view_rows('returns_per_day')
+    assert view == [(date(year=2025,month=1,day=1), Decimal('40.44'), 1)]
+
+    view = view_rows('revenue_per_store')
+    assert view == [('40', 'Test store 40', Decimal('712.22')),
+                    ('9', 'Unknown', Decimal('449.96')),
+                    ('30', 'Unknown', Decimal('74.12')),
+                    ('10', 'Unknown', Decimal('19.78'))]
+
+    view = view_rows('top_products_by_sales')
+    assert view == [('25', Decimal('712.22'), 1),
+                    ('1', Decimal('449.96'), 1),
+                    ('9', Decimal('74.12'), 1),
+                    ('23', Decimal('19.78'), 1)]
+    assert count('staging_table') == 5
+    assert count('quarantine_table') == 0
+    assert count('fact_table') == 5
+
+    result = run_ingest(incoming, '2025-01-01')
+    assert result.returncode == 20, result.stderr
+    after = snapshot(view_names)
+    assert before == after
+    assert count('staging_table') == 5
+    assert count('quarantine_table') == 0
+    assert count('fact_table') == 5
+
+    assert audit_statuses() == ['success', 'skipped']
