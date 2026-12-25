@@ -68,7 +68,7 @@ def test_missing_column(tmp_path):
     )
     assert file_opener(path=csv, run_id=1) is None
 
-def test_empty_cellthe(tmp_path):
+def test_empty_cell(tmp_path):
     csv = tmp_path / 'sales.csv'
     csv.write_text(
     'order_id,line_id,customer_id,product_id,store_id,ordered_at,quantity,discount_amount,status,unit_price\n'

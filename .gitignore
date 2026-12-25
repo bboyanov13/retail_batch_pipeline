@@ -19,3 +19,4 @@ logs/
 .DS_Store
 data/source_files/
 data/raw_data/
+retail_batch_pipeline.code-workspace
