@@ -15,3 +15,8 @@ def test_password(monkeypatch):
     assert 'p%40ss%2Fword' in Config().db_conn()
     assert 'p@ss/word' not in Config().db_conn()
         
+def test_host(monkeypatch):
+    monkeypatch.setenv('POSTGRES_HOST', 'testhost')
+    assert 'testhost' in Config().db_conn()
+    monkeypatch.delenv('POSTGRES_HOST', raising=False)
+    assert 'localhost' in Config().db_conn()

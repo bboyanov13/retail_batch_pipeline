@@ -8,7 +8,8 @@ class Config:
     def __init__(self):
         password = quote_plus(os.environ['POSTGRES_PASSWORD'])
         db_name = os.getenv('POSTGRES_DB', 'postgres')
-        self._db_conn = f'postgresql+psycopg://postgres:{password}@localhost:5432/{db_name}'
+        host = os.getenv('POSTGRES_HOST', 'localhost')
+        self._db_conn = f'postgresql+psycopg://postgres:{password}@{host}:5432/{db_name}'
 
     def db_conn(self):
         return self._db_conn  

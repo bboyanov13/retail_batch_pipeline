@@ -12,3 +12,13 @@ services:
     restart: unless-stopped
     ports:
       - 127.0.0.1:8080:8080
+  dashboard:
+    build: .
+    ports:
+      - 127.0.0.1:8501:8501
+    environment:
+      POSTGRES_HOST: db
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set it in .env}
+    depends_on:
+      - db
+    restart: unless-stopped
