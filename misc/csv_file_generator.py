@@ -1,12 +1,12 @@
 import pandas as pd
 from datetime import datetime, timedelta
 from collections import defaultdict
-#read file / get min+max
+
 dataset = pd.read_csv('data/datasets/dataset_malformed.csv')
 min_date = dataset['ordered_at'].min()
 max_date = dataset['ordered_at'].max()
 
-#get the buckets of dates
+
 dates = defaultdict(list)
 current_date = min_date
 while current_date < max_date:

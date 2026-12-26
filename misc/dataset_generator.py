@@ -63,14 +63,3 @@ def add_issues(n):
         
 add_issues(500)
 df.to_csv('data/datasets/dataset_malformed.csv', index=False)
-
-
-
-
-
-
-
-'''
-Here i was thinking that its better to go through file by file, since i think we need to have random number of daily orders
-coming in everyday right. At a max of 10k
-'''

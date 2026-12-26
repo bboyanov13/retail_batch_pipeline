@@ -6,7 +6,7 @@ from typing import cast
 
 TARGET = 'stores.csv'
 
-def root_folder() -> dict: #returns a dict
+def root_folder() -> dict: 
     contents = dict()
     root_folder = pathlib.Path('data/datasets')
     for file in root_folder.iterdir():
@@ -19,10 +19,7 @@ def load_stores():
         return 'stores_data_not_found'
 
     with pd.read_csv(contents[TARGET], chunksize=100, dtype=str) as file:
-        # if file.empty:
-        #     return 'no_rows'
         with connector.get_db() as conn:
-
             for chunk in file:
                 for _, row in chunk.iterrows():
                     query = text('''
